@@ -1,0 +1,794 @@
+
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบแยกสต็อกยาตามผู้รับผิดชอบ (Stock Splitter)</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- SheetJS (xlsx) สำหรับอ่านและสร้างไฟล์ Excel -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- JSZip สำหรับบีบอัดไฟล์ Excel ทั้งหมดเป็นไฟล์ .zip -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Google Fonts: Prompt & Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Prompt', 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        .drop-zone {
+            transition: all 0.2s ease-in-out;
+        }
+        .drop-zone.dragover {
+            border-color: #3b82f6;
+            background-color: #eff6ff;
+            transform: scale(1.01);
+        }
+    </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Navbar -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="bg-blue-600 text-white p-2 rounded-xl shadow-sm">
+                    <i data-lucide="Pill" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold text-slate-900 leading-tight">ระบบแยกสต็อกยาตามผู้รับผิดชอบ</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">อัปโหลดไฟล์จับคู่ชื่อยาและสต็อก เพื่อส่งออกเป็นไฟล์ Excel แยก 4 คน (Jam, Ked, Num, Ao)</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button onclick="clearAllFiles()" id="btn-clear-all" class="hidden inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 px-3 py-2 rounded-lg transition">
+                    <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                    <span>ล้างข้อมูลทั้งหมด</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Notification Toast Container -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Main Content -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+        <!-- Step 1: Upload Files Section -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            
+            <!-- File 1: Master Drug -> Owner Mapping -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center gap-2.5">
+                            <span class="flex items-center justify-center w-7 h-7 rounded-full bg-indigo-100 text-indigo-700 font-bold text-sm">1</span>
+                            <h2 class="text-base sm:text-lg font-semibold text-slate-800">ไฟล์ข้อมูลชื่อยา & ผู้รับผิดชอบ</h2>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span id="badge-file1" class="hidden px-2.5 py-1 text-xs font-medium bg-emerald-100 text-emerald-700 rounded-full">อัปโหลดแล้ว</span>
+                            <button type="button" id="clear-btn-1" onclick="clearFile(1)" class="hidden inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-lg transition">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                <span>ล้างข้อมูล</span>
+                            </button>
+                        </div>
+                    </div>
+                    <p class="text-sm text-slate-500 mb-4">อัปโหลดไฟล์ Excel (.xlsx, .xls, .csv) ที่มีคอลัมน์ <b>ชื่อยา</b> และ <b>ชื่อผู้รับผิดชอบ</b> (jam, ked, num, ao)</p>
+                    
+                    <!-- Dropzone 1 -->
+                    <label id="dropzone-1" class="drop-zone border-2 border-dashed border-slate-300 rounded-xl p-6 flex flex-col items-center justify-center text-center cursor-pointer hover:border-indigo-400 hover:bg-slate-50">
+                        <input type="file" id="input-file-1" accept=".xlsx, .xls, .csv" class="hidden" onchange="handleFileUpload(1, this.files[0])">
+                        <div class="p-3 bg-indigo-50 text-indigo-600 rounded-full mb-3">
+                            <i data-lucide="users" class="w-6 h-6"></i>
+                        </div>
+                        <p id="filename-1" class="text-sm font-medium text-slate-700">คลิกเพื่อเลือกไฟล์ หรือลากไฟล์มาวางที่นี่</p>
+                        <p id="fileinfo-1" class="text-xs text-slate-400 mt-1">รองรับไฟล์ .xlsx, .xls, .csv</p>
+                    </label>
+                </div>
+
+                <!-- Column Mapping 1 -->
+                <div id="mapping-1" class="hidden mt-5 pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-slate-600 mb-1">คอลัมน์ "ชื่อยา"</label>
+                        <select id="col-drug-1" onchange="processData()" class="w-full text-sm rounded-lg border-slate-300 border px-3 py-2 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-medium text-slate-600 mb-1">คอลัมน์ "ผู้รับผิดชอบ"</label>
+                        <select id="col-owner-1" onchange="processData()" class="w-full text-sm rounded-lg border-slate-300 border px-3 py-2 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 outline-none"></select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- File 2: Stock Details -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 sm:p-6 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center gap-2.5">
+                            <span class="flex items-center justify-center w-7 h-7 rounded-full bg-blue-100 text-blue-700 font-bold text-sm">2</span>
+                            <h2 class="text-base sm:text-lg font-semibold text-slate-800">ไฟล์รายละเอียดคงเหลือ Stock</h2>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span id="badge-file2" class="hidden px-2.5 py-1 text-xs font-medium bg-emerald-100 text-emerald-700 rounded-full">อัปโหลดแล้ว</span>
+                            <button type="button" id="clear-btn-2" onclick="clearFile(2)" class="hidden inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-lg transition">
+                                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                <span>ล้างข้อมูล</span>
+                            </button>
+                        </div>
+                    </div>
+                    <p class="text-sm text-slate-500 mb-4">อัปโหลดไฟล์ Excel (.xlsx, .xls, .csv) แสดงรายการคงเหลือ Stock ที่ต้องการแยกตามผู้รับผิดชอบ</p>
+                    
+                    <!-- Dropzone 2 -->
+                    <label id="dropzone-2" class="drop-zone border-2 border-dashed border-slate-300 rounded-xl p-6 flex flex-col items-center justify-center text-center cursor-pointer hover:border-blue-400 hover:bg-slate-50">
+                        <input type="file" id="input-file-2" accept=".xlsx, .xls, .csv" class="hidden" onchange="handleFileUpload(2, this.files[0])">
+                        <div class="p-3 bg-blue-50 text-blue-600 rounded-full mb-3">
+                            <i data-lucide="package-search" class="w-6 h-6"></i>
+                        </div>
+                        <p id="filename-2" class="text-sm font-medium text-slate-700">คลิกเพื่อเลือกไฟล์ หรือลากไฟล์มาวางที่นี่</p>
+                        <p id="fileinfo-2" class="text-xs text-slate-400 mt-1">รองรับไฟล์ .xlsx, .xls, .csv</p>
+                    </label>
+                </div>
+
+                <!-- Column Mapping 2 -->
+                <div id="mapping-2" class="hidden mt-5 pt-4 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-medium text-slate-600 mb-1">คอลัมน์ "ชื่อยา" (สำหรับจับคู่)</label>
+                        <select id="col-drug-2" onchange="processData()" class="w-full text-sm rounded-lg border-slate-300 border px-3 py-2 bg-slate-50 focus:bg-white focus:ring-2 focus:ring-blue-500 outline-none"></select>
+                    </div>
+                    <div class="flex items-end">
+                        <label class="flex items-center gap-2 text-xs text-slate-600 cursor-pointer pb-2">
+                            <input type="checkbox" id="fuzzy-match" checked onchange="processData()" class="rounded text-blue-600 focus:ring-blue-500 w-4 h-4">
+                            <span>ตัดช่องว่างและไม่สนตัวพิมพ์เล็ก-ใหญ่ (แนะนำ)</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Step 2: Results & Download Cards -->
+        <div id="results-section" class="hidden space-y-6">
+            
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <div>
+                    <h3 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                        <i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-500"></i>
+                        ผลการแยกข้อมูล Stock ตามผู้รับผิดชอบ
+                    </h3>
+                    <p id="summary-text" class="text-sm text-slate-500 mt-0.5">ประมวลผลทั้งหมด 0 รายการ</p>
+                </div>
+                <button onclick="downloadAllFiles()" class="inline-flex items-center justify-center gap-2 bg-slate-900 hover:bg-slate-800 text-white font-medium text-sm px-4 py-2.5 rounded-xl transition shadow-sm">
+                    <i data-lucide="archive" class="w-4 h-4"></i>
+                    <span id="btn-download-all-text">ดาวน์โหลดทั้งหมด (.ZIP)</span>
+                </button>
+            </div>
+
+            <!-- 5 Cards for Jam, Ked, Num, Ao + Unmatched -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4" id="owner-cards-container">
+                <!-- Cards will be dynamically injected here -->
+            </div>
+
+            <!-- Unmatched Warning Box (if any) -->
+            <div id="unmatched-alert" class="hidden bg-amber-50 border border-amber-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                <div class="flex items-start gap-3">
+                    <div class="p-2 bg-amber-100 text-amber-700 rounded-xl shrink-0 mt-0.5">
+                        <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h4 class="text-sm font-bold text-amber-900">พบรายการที่ไม่ตรงกับผู้รับผิดชอบ 4 คน (<span id="unmatched-count">0</span> รายการ)</h4>
+                        <p class="text-xs text-amber-700 mt-1">รายการเหล่านี้อาจสะกดชื่อยาไม่ตรงกับไฟล์แรก หรือยังไม่ได้ระบุชื่อผู้รับผิดชอบ (jam, ked, num, ao)</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+                    <button onclick="previewCategory('unmatched')" class="text-xs font-medium bg-white border border-amber-300 text-amber-800 hover:bg-amber-100 px-3 py-2 rounded-lg transition">
+                        ดูรายการ
+                    </button>
+                    <button onclick="downloadExcel('unmatched')" class="text-xs font-medium bg-amber-600 text-white hover:bg-amber-700 px-3 py-2 rounded-lg transition flex items-center gap-1.5">
+                        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                        โหลดไฟล์ตกหล่น
+                    </button>
+                </div>
+            </div>
+
+            <!-- Data Preview Table -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex items-center gap-2">
+                        <i data-lucide="table" class="w-5 h-5 text-slate-500"></i>
+                        <h3 class="font-semibold text-slate-800" id="preview-title">ตัวอย่างข้อมูล: Jam</h3>
+                    </div>
+                    <!-- Filter Tabs -->
+                    <div class="flex flex-wrap gap-1.5" id="preview-tabs">
+                        <button onclick="previewCategory('jam')" data-tab="jam" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-blue-600 text-white">Jam</button>
+                        <button onclick="previewCategory('ked')" data-tab="ked" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200">Ked</button>
+                        <button onclick="previewCategory('num')" data-tab="num" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200">Num</button>
+                        <button onclick="previewCategory('ao')" data-tab="ao" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200">Ao</button>
+                        <button onclick="previewCategory('unmatched')" data-tab="unmatched" class="tab-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200">ไม่พบผู้รับผิดชอบ</button>
+                    </div>
+                </div>
+                
+                <div class="overflow-x-auto max-h-96">
+                    <table class="w-full text-left border-collapse">
+                        <thead id="preview-thead" class="bg-slate-50 sticky top-0 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
+                        </thead>
+                        <tbody id="preview-tbody" class="divide-y divide-slate-100 text-sm text-slate-700">
+                        </tbody>
+                    </table>
+                </div>
+                <div id="preview-empty" class="hidden p-10 text-center text-slate-400 text-sm">
+                    ไม่มีข้อมูลในหมวดหมู่นี้
+                </div>
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-200 py-4 mt-auto">
+        <div class="max-w-7xl mx-auto px-4 text-center text-xs text-slate-400">
+            ประมวลผลข้อมูลทั้งหมดบนเบราว์เซอร์ของคุณอย่างปลอดภัย ไม่มีการส่งข้อมูลไปยังเซิร์ฟเวอร์ภายนอก
+        </div>
+    </footer>
+
+    <script>
+        // Initialize Lucide Icons
+        lucide.createIcons();
+
+        // Global State
+        const state = {
+            file1Data: null, // Array of objects from Master file
+            file1Headers: [],
+            file2Data: null, // Array of objects from Stock file
+            file2Headers: [],
+            categorized: {
+                jam: [],
+                ked: [],
+                num: [],
+                ao: [],
+                unmatched: []
+            },
+            currentPreview: 'jam'
+        };
+
+        // Target owners configuration
+        const OWNERS = [
+            { id: 'jam', name: 'Jam', color: 'blue', bg: 'bg-blue-50', text: 'text-blue-700', border: 'border-blue-200', btn: 'bg-blue-600 hover:bg-blue-700' },
+            { id: 'ked', name: 'Ked', color: 'emerald', bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200', btn: 'bg-emerald-600 hover:bg-emerald-700' },
+            { id: 'num', name: 'Num', color: 'purple', bg: 'bg-purple-50', text: 'text-purple-700', border: 'border-purple-200', btn: 'bg-purple-600 hover:bg-purple-700' },
+            { id: 'ao',  name: 'Ao',  color: 'rose', bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200', btn: 'bg-rose-600 hover:bg-rose-700' },
+            { id: 'unmatched', name: 'ไม่มีผู้รับผิดชอบ', color: 'amber', bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200', btn: 'bg-amber-600 hover:bg-amber-700', icon: 'user-x', labelPrefix: '' }
+        ];
+
+        // Setup Drag & Drop events for both dropzones
+        [1, 2].forEach(num => {
+            const dz = document.getElementById(`dropzone-${num}`);
+            dz.addEventListener('dragover', (e) => {
+                e.preventDefault();
+                dz.classList.add('dragover');
+            });
+            dz.addEventListener('dragleave', () => {
+                dz.classList.remove('dragover');
+            });
+            dz.addEventListener('drop', (e) => {
+                e.preventDefault();
+                dz.classList.remove('dragover');
+                if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                    handleFileUpload(num, e.dataTransfer.files[0]);
+                }
+            });
+        });
+
+        // Show custom toast notification (No alert())
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            const colors = {
+                success: 'bg-emerald-800 text-white border-emerald-700',
+                error: 'bg-rose-800 text-white border-rose-700',
+                info: 'bg-slate-800 text-white border-slate-700'
+            };
+
+            const icons = {
+                success: 'check-circle',
+                error: 'alert-circle',
+                info: 'info'
+            };
+
+            toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg border text-sm transition-all duration-300 transform translate-y-2 opacity-0 ${colors[type]}`;
+            toast.innerHTML = `
+                <i data-lucide="${icons[type]}" class="w-4 h-4 shrink-0"></i>
+                <span>${message}</span>
+            `;
+
+            container.appendChild(toast);
+            lucide.createIcons({ root: toast });
+
+            // Animate in
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            // Remove after 3.5s
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        // Read and parse uploaded Excel/CSV file
+        function handleFileUpload(fileNum, file) {
+            if (!file) return;
+
+            const validExts = ['.xlsx', '.xls', '.csv'];
+            const fileName = file.name.toLowerCase();
+            if (!validExts.some(ext => fileName.endsWith(ext))) {
+                showToast('กรุณาอัปโหลดไฟล์นามสกุล .xlsx, .xls หรือ .csv เท่านั้น', 'error');
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    
+                    // Read first sheet
+                    const firstSheetName = workbook.SheetNames[0];
+                    const worksheet = workbook.Sheets[firstSheetName];
+                    
+                    // Convert to JSON with default empty string for blank cells
+                    const jsonData = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+
+                    if (jsonData.length === 0) {
+                        showToast('ไม่พบข้อมูลในไฟล์ที่อัปโหลด', 'error');
+                        return;
+                    }
+
+                    const headers = Object.keys(jsonData[0]);
+
+                    if (fileNum === 1) {
+                        state.file1Data = jsonData;
+                        state.file1Headers = headers;
+                        updateFileUI(1, file.name, jsonData.length, headers);
+                        autoSelectColumns(1, headers);
+                    } else {
+                        state.file2Data = jsonData;
+                        state.file2Headers = headers;
+                        updateFileUI(2, file.name, jsonData.length, headers);
+                        autoSelectColumns(2, headers);
+                    }
+
+                    showToast(`อัปโหลดไฟล์ "${file.name}" สำเร็จ (${jsonData.length} แถว)`, 'success');
+                    processData();
+
+                } catch (err) {
+                    console.error(err);
+                    showToast('เกิดข้อผิดพลาดในการอ่านไฟล์ กรุณาตรวจสอบรูปแบบไฟล์', 'error');
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        // Update UI after file upload
+        function updateFileUI(fileNum, fileName, rowCount, headers) {
+            document.getElementById(`filename-${fileNum}`).textContent = fileName;
+            document.getElementById(`fileinfo-${fileNum}`).textContent = `พบข้อมูล ${rowCount.toLocaleString()} รายการ (${headers.length} คอลัมน์)`;
+            document.getElementById(`badge-file${fileNum}`).classList.remove('hidden');
+            document.getElementById(`clear-btn-${fileNum}`).classList.remove('hidden');
+            document.getElementById(`mapping-${fileNum}`).classList.remove('hidden');
+            document.getElementById('btn-clear-all').classList.remove('hidden');
+
+            if (fileNum === 1) {
+                populateSelect('col-drug-1', headers);
+                populateSelect('col-owner-1', headers);
+            } else {
+                populateSelect('col-drug-2', headers);
+            }
+        }
+
+        // Clear uploaded file data for a specific slot (1 or 2)
+        function clearFile(fileNum, silent = false) {
+            document.getElementById(`input-file-${fileNum}`).value = '';
+            document.getElementById(`filename-${fileNum}`).textContent = 'คลิกเพื่อเลือกไฟล์ หรือลากไฟล์มาวางที่นี่';
+            document.getElementById(`fileinfo-${fileNum}`).textContent = 'รองรับไฟล์ .xlsx, .xls, .csv';
+            document.getElementById(`badge-file${fileNum}`).classList.add('hidden');
+            document.getElementById(`clear-btn-${fileNum}`).classList.add('hidden');
+            document.getElementById(`mapping-${fileNum}`).classList.add('hidden');
+
+            if (fileNum === 1) {
+                state.file1Data = null;
+                state.file1Headers = [];
+            } else {
+                state.file2Data = null;
+                state.file2Headers = [];
+            }
+
+            // Hide results section since both files are needed
+            document.getElementById('results-section').classList.add('hidden');
+
+            // Hide "Clear All" button if both slots are empty
+            if (!state.file1Data && !state.file2Data) {
+                document.getElementById('btn-clear-all').classList.add('hidden');
+            }
+
+            if (!silent) {
+                const label = fileNum === 1 ? 'ไฟล์ข้อมูลชื่อยา & ผู้รับผิดชอบ' : 'ไฟล์รายละเอียดคงเหลือ Stock';
+                showToast(`ล้างข้อมูล${label}เรียบร้อยแล้ว`, 'info');
+            }
+        }
+
+        // Clear both uploaded files
+        function clearAllFiles() {
+            clearFile(1, true);
+            clearFile(2, true);
+            showToast('ล้างข้อมูลทั้งหมดเรียบร้อยแล้ว', 'info');
+        }
+
+        function populateSelect(selectId, options) {
+            const select = document.getElementById(selectId);
+            select.innerHTML = '';
+            options.forEach(opt => {
+                const option = document.createElement('option');
+                option.value = opt;
+                option.textContent = opt;
+                select.appendChild(option);
+            });
+        }
+
+        // Auto-detect likely column names (Thai & English)
+        function autoSelectColumns(fileNum, headers) {
+            const drugKeywords = ['ชื่อยา', 'รายการยา', 'ยา', 'drug', 'name', 'item', 'product', 'สินค้า', 'รายการ'];
+            const ownerKeywords = ['ผู้รับผิดชอบ', 'ผู้ดูแล', 'ชื่อ', 'owner', 'staff', 'person', 'responsible', 'user', 'พนักงาน'];
+
+            const findMatch = (keywords) => {
+                return headers.find(h => keywords.some(k => h.toLowerCase().includes(k)));
+            };
+
+            if (fileNum === 1) {
+                const drugCol = findMatch(drugKeywords) || headers[0];
+                const ownerCol = findMatch(ownerKeywords) || (headers[1] || headers[0]);
+                document.getElementById('col-drug-1').value = drugCol;
+                document.getElementById('col-owner-1').value = ownerCol;
+            } else {
+                const drugCol = findMatch(drugKeywords) || headers[0];
+                document.getElementById('col-drug-2').value = drugCol;
+            }
+        }
+
+        // Normalize string for comparison
+        function normalizeText(text, isFuzzy) {
+            if (text === null || text === undefined) return '';
+            let str = String(text);
+            if (isFuzzy) {
+                str = str.trim().toLowerCase().replace(/\s+/g, ' ');
+            }
+            return str;
+        }
+
+        // Check if a row is a system footer/header line (e.g., "พิมพ์จากเครื่อง...")
+        function isIgnoredSystemRow(row, drugColValue) {
+            const values = Object.values(row)
+                .map(v => String(v ?? '').trim())
+                .filter(v => v !== '');
+
+            if (values.length === 0) return true;
+
+            const drugStr = String(drugColValue ?? '').trim();
+            const joinedText = values.join(' ');
+
+            // Ignore rows containing "พิมพ์จากเครื่อง" anywhere in the row
+            if (joinedText.includes('พิมพ์จากเครื่อง')) {
+                return true;
+            }
+
+            // Ignore rows where the drug column itself is empty or a print timestamp/footer
+            if (drugStr === '' || /^(พิมพ์วันที่|วันที่พิมพ์|ผู้พิมพ์|หน้า\s*\d+)/.test(drugStr)) {
+                return true;
+            }
+
+            return false;
+        }
+
+        // Core Logic: Match Stock items with Drug Owners
+        function processData() {
+            if (!state.file1Data || !state.file2Data) return;
+
+            const drugCol1 = document.getElementById('col-drug-1').value;
+            const ownerCol1 = document.getElementById('col-owner-1').value;
+            const drugCol2 = document.getElementById('col-drug-2').value;
+            const isFuzzy = document.getElementById('fuzzy-match').checked;
+
+            // Build lookup dictionary: normalizedDrugName -> normalizedOwner ('jam', 'ked', 'num', 'ao')
+            const drugOwnerMap = new Map();
+
+            state.file1Data.forEach(row => {
+                const rawDrug = row[drugCol1];
+                const rawOwner = row[ownerCol1];
+                
+                if (rawDrug && rawOwner && !isIgnoredSystemRow(row, rawDrug)) {
+                    const normDrug = normalizeText(rawDrug, isFuzzy);
+                    const normOwner = String(rawOwner).trim().toLowerCase();
+                    
+                    // Check if owner matches one of the 4 people
+                    if (['jam', 'ked', 'num', 'ao'].includes(normOwner)) {
+                        drugOwnerMap.set(normDrug, normOwner);
+                    }
+                }
+            });
+
+            // Reset categorized buckets
+            state.categorized = {
+                jam: [],
+                ked: [],
+                num: [],
+                ao: [],
+                unmatched: []
+            };
+
+            let validStockRowsCount = 0;
+
+            // Distribute Stock rows
+            state.file2Data.forEach(row => {
+                const stockDrug = row[drugCol2];
+
+                // Skip rows like "พิมพ์จากเครื่อง..." or empty drug rows
+                if (isIgnoredSystemRow(row, stockDrug)) {
+                    return;
+                }
+
+                validStockRowsCount++;
+                const normStockDrug = normalizeText(stockDrug, isFuzzy);
+                const matchedOwner = drugOwnerMap.get(normStockDrug);
+
+                if (matchedOwner && state.categorized[matchedOwner]) {
+                    state.categorized[matchedOwner].push(row);
+                } else {
+                    state.categorized.unmatched.push(row);
+                }
+            });
+
+            renderResults(validStockRowsCount);
+        }
+
+        // Render Summary Cards & Preview Table
+        function renderResults(totalValidRows) {
+            const resultsSection = document.getElementById('results-section');
+            resultsSection.classList.remove('hidden');
+
+            const totalRows = totalValidRows !== undefined ? totalValidRows : state.file2Data.length;
+            const matchedRows = totalRows - state.categorized.unmatched.length;
+            document.getElementById('summary-text').textContent = 
+                `ประมวลผลทั้งหมด ${totalRows.toLocaleString()} รายการ (จับคู่สำเร็จ ${matchedRows.toLocaleString()} รายการ)`;
+
+            // Update Download All button label with active file count
+            const activeFileCount = OWNERS.filter(o => state.categorized[o.id].length > 0).length;
+            document.getElementById('btn-download-all-text').textContent = `ดาวน์โหลดทั้งหมดเป็น ZIP (${activeFileCount} ไฟล์)`;
+
+            // Render 5 Owner Cards (4 owners + 1 unmatched)
+            const cardsContainer = document.getElementById('owner-cards-container');
+            cardsContainer.innerHTML = '';
+
+            OWNERS.forEach(owner => {
+                const count = state.categorized[owner.id].length;
+                const prefix = owner.labelPrefix !== undefined ? owner.labelPrefix : 'ผู้รับผิดชอบ: ';
+                const iconName = owner.icon || 'user-check';
+                const card = document.createElement('div');
+                card.className = `bg-white rounded-2xl border ${owner.border} p-5 shadow-sm flex flex-col justify-between transition hover:shadow-md`;
+                card.innerHTML = `
+                    <div>
+                        <div class="flex items-center justify-between gap-2 mb-3">
+                            <span class="px-2.5 py-1 rounded-full text-xs font-bold tracking-wide ${owner.bg} ${owner.text} truncate">
+                                ${prefix}${owner.name}
+                            </span>
+                            <i data-lucide="${iconName}" class="w-5 h-5 ${owner.text} opacity-75 shrink-0"></i>
+                        </div>
+                        <div class="my-3">
+                            <span class="text-3xl font-bold text-slate-800">${count.toLocaleString()}</span>
+                            <span class="text-sm text-slate-500 ml-1">รายการ</span>
+                        </div>
+                    </div>
+                    <div class="pt-3 border-t border-slate-100 flex items-center gap-2">
+                        <button onclick="previewCategory('${owner.id}')" class="flex-1 py-2 px-2.5 rounded-xl text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+                            ดูตัวอย่าง
+                        </button>
+                        <button onclick="downloadExcel('${owner.id}')" ${count === 0 ? 'disabled' : ''} class="flex-1 py-2 px-2.5 rounded-xl text-xs font-medium text-white ${count === 0 ? 'bg-slate-300 cursor-not-allowed' : owner.btn} transition flex items-center justify-center gap-1 shadow-sm">
+                            <i data-lucide="download" class="w-3.5 h-3.5 shrink-0"></i>
+                            <span>โหลด Excel</span>
+                        </button>
+                    </div>
+                `;
+                cardsContainer.appendChild(card);
+            });
+
+            // Unmatched Warning Banner
+            const unmatchedCount = state.categorized.unmatched.length;
+            const unmatchedAlert = document.getElementById('unmatched-alert');
+            if (unmatchedCount > 0) {
+                unmatchedAlert.classList.remove('hidden');
+                document.getElementById('unmatched-count').textContent = unmatchedCount.toLocaleString();
+            } else {
+                unmatchedAlert.classList.add('hidden');
+            }
+
+            lucide.createIcons();
+            previewCategory(state.currentPreview);
+        }
+
+        // Switch Preview Table Category
+        function previewCategory(category) {
+            state.currentPreview = category;
+            
+            // Update Tab Styles
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                if (btn.dataset.tab === category) {
+                    btn.className = 'tab-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-blue-600 text-white shadow-sm';
+                } else {
+                    btn.className = 'tab-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200';
+                }
+            });
+
+            const titleMap = {
+                jam: 'ตัวอย่างข้อมูล: Jam',
+                ked: 'ตัวอย่างข้อมูล: Ked',
+                num: 'ตัวอย่างข้อมูล: Num',
+                ao: 'ตัวอย่างข้อมูล: Ao',
+                unmatched: 'รายการที่ไม่พบผู้รับผิดชอบ (Unmatched)'
+            };
+            document.getElementById('preview-title').textContent = `${titleMap[category]} (${state.categorized[category].length} รายการ)`;
+
+            const rows = state.categorized[category];
+            const thead = document.getElementById('preview-thead');
+            const tbody = document.getElementById('preview-tbody');
+            const emptyState = document.getElementById('preview-empty');
+
+            thead.innerHTML = '';
+            tbody.innerHTML = '';
+
+            if (!rows || rows.length === 0) {
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+
+            // Render Table Headers
+            const headers = state.file2Headers;
+            const trHead = document.createElement('tr');
+            headers.forEach(h => {
+                const th = document.createElement('th');
+                th.className = 'px-4 py-3 whitespace-nowrap';
+                th.textContent = h;
+                trHead.appendChild(th);
+            });
+            thead.appendChild(trHead);
+
+            // Render Table Body
+            rows.forEach(row => {
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-slate-50 transition';
+                headers.forEach(h => {
+                    const td = document.createElement('td');
+                    td.className = 'px-4 py-3 whitespace-nowrap';
+                    td.textContent = row[h] !== undefined && row[h] !== null ? row[h] : '';
+                    tr.appendChild(td);
+                });
+                tbody.appendChild(tr);
+            });
+        }
+
+        // Helper function to generate Excel workbook and filename for a category
+        function createExcelWorkbook(category) {
+            const data = state.categorized[category];
+            if (!data || data.length === 0) return null;
+
+            const worksheet = XLSX.utils.json_to_sheet(data);
+            
+            // Auto-fit column widths
+            const colWidths = state.file2Headers.map(header => {
+                let maxLen = header.length;
+                data.forEach(row => {
+                    const val = String(row[header] || '');
+                    if (val.length > maxLen) maxLen = val.length;
+                });
+                return { wch: Math.min(maxLen + 4, 50) };
+            });
+            worksheet['!cols'] = colWidths;
+
+            const workbook = XLSX.utils.book_new();
+            const labelName = category === 'unmatched' ? 'No_Owner' : category.toUpperCase();
+            const sheetName = `Stock_${labelName}`;
+            XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
+
+            const dateStr = new Date().toISOString().slice(0, 10);
+            const fileName = `Stock_${labelName}_${dateStr}.xlsx`;
+
+            return { workbook, fileName };
+        }
+
+        // Helper function to trigger browser file download from a Blob
+        function triggerBlobDownload(blob, fileName) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            a.style.display = 'none';
+            document.body.appendChild(a);
+            a.click();
+            
+            setTimeout(() => {
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            }, 1000);
+        }
+
+        // Export specific category to Excel (.xlsx)
+        function downloadExcel(category, silent = false) {
+            const result = createExcelWorkbook(category);
+            if (!result) {
+                if (!silent) showToast(`ไม่มีข้อมูลสำหรับ ${category === 'unmatched' ? 'ไม่มีผู้รับผิดชอบ' : category.toUpperCase()} ให้ดาวน์โหลด`, 'error');
+                return false;
+            }
+
+            try {
+                const { workbook, fileName } = result;
+                const wbout = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
+                const blob = new Blob([wbout], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+                
+                triggerBlobDownload(blob, fileName);
+
+                if (!silent) {
+                    showToast(`ดาวน์โหลดไฟล์ ${fileName} สำเร็จ`, 'success');
+                }
+                return true;
+            } catch (err) {
+                console.error(err);
+                if (!silent) showToast('เกิดข้อผิดพลาดในการสร้างไฟล์ Excel', 'error');
+                return false;
+            }
+        }
+
+        // Bundle and download all available files as a single ZIP archive
+        async function downloadAllFiles() {
+            const availableCategories = OWNERS.filter(owner => state.categorized[owner.id].length > 0);
+            
+            if (availableCategories.length === 0) {
+                showToast('ไม่พบข้อมูลสำหรับดาวน์โหลด', 'error');
+                return;
+            }
+
+            if (typeof JSZip === 'undefined') {
+                showToast('ไม่สามารถโหลดระบบบีบอัดไฟล์ ZIP ได้ กรุณารีเฟรชหน้าเว็บ', 'error');
+                return;
+            }
+
+            try {
+                showToast(`กำลังสร้างไฟล์ ZIP (${availableCategories.length} ไฟล์)...`, 'info');
+                const zip = new JSZip();
+
+                availableCategories.forEach(owner => {
+                    const result = createExcelWorkbook(owner.id);
+                    if (result) {
+                        const wbout = XLSX.write(result.workbook, { bookType: 'xlsx', type: 'array' });
+                        zip.file(result.fileName, wbout);
+                    }
+                });
+
+                const zipBlob = await zip.generateAsync({ type: 'blob' });
+                const dateStr = new Date().toISOString().slice(0, 10);
+                const zipFileName = `Stock_By_Owner_${dateStr}.zip`;
+
+                triggerBlobDownload(zipBlob, zipFileName);
+                showToast(`ดาวน์โหลดไฟล์ ${zipFileName} สำเร็จ`, 'success');
+            } catch (err) {
+                console.error(err);
+                showToast('เกิดข้อผิดพลาดในการสร้างไฟล์ ZIP', 'error');
+            }
+        }
+    </script>
+</body>
+</html>
